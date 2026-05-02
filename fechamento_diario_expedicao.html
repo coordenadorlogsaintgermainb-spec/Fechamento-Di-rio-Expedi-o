@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fechamento Diário Expedição</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #ffffff;
+    --bg-secondary: #f5f5f3;
+    --bg-tertiary: #eeede8;
+    --text: #1a1a1a;
+    --text-secondary: #6b6b67;
+    --text-tertiary: #9b9b97;
+    --border: rgba(0,0,0,0.12);
+    --border-md: rgba(0,0,0,0.22);
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --font: -apple-system, 'Segoe UI', sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1a;
+      --bg-secondary: #262624;
+      --bg-tertiary: #2e2e2c;
+      --text: #f0efe8;
+      --text-secondary: #9b9b97;
+      --text-tertiary: #6b6b67;
+      --border: rgba(255,255,255,0.1);
+      --border-md: rgba(255,255,255,0.2);
+    }
+  }
+  body { font-family: var(--font); background: var(--bg-tertiary); color: var(--text); min-height: 100vh; padding: 0; }
+  .page { max-width: 1100px; margin: 0 auto; padding: 24px 20px 40px; }
+  .dash-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-bottom: 1rem; border-bottom: 0.5px solid var(--border); margin-bottom: 1.5rem; }
+  .dash-title { font-size: 20px; font-weight: 600; color: var(--text); }
+  .dash-sub { font-size: 13px; color: var(--text-secondary); margin-top: 3px; }
+  .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .ctrl-label { font-size: 12px; color: var(--text-secondary); }
+  input[type=date] { font-size: 13px; padding: 7px 11px; border-radius: var(--radius-md); border: 0.5px solid var(--border-md); background: var(--bg); color: var(--text); cursor: pointer; outline: none; }
+  input[type=date]:focus { border-color: #378ADD; }
+  .btn-refresh { font-size: 13px; padding: 7px 15px; border-radius: var(--radius-md); border: 0.5px solid var(--border-md); background: var(--bg); color: var(--text); cursor: pointer; display: flex; align-items: center; gap: 6px; transition: background 0.15s; }
+  .btn-refresh:hover { background: var(--bg-secondary); }
+  .btn-refresh.spinning .icon { display: inline-block; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .grids { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 680px) { .grids { grid-template-columns: 1fr; } }
+  .card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 1rem; }
+  .card-header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .sup-badge { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: var(--radius-md); }
+  .badge-blue  { background: #E6F1FB; color: #0C447C; }
+  .badge-teal  { background: #E1F5EE; color: #085041; }
+  .badge-amber { background: #FAEEDA; color: #633806; }
+  .badge-pink  { background: #FBEAF0; color: #72243E; }
+  .card-name { font-size: 14px; font-weight: 500; color: var(--text); }
+  .chart-wrap { position: relative; width: 100%; }
+  .summary-table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 12px; }
+  .summary-table thead tr { border-bottom: 0.5px solid var(--border-md); }
+  .summary-table thead th { text-align: left; padding: 4px 8px; font-size: 11px; font-weight: 600; color: var(--text-secondary); }
+  .summary-table thead th:last-child { text-align: right; }
+  .summary-table tbody tr { border-bottom: 0.5px solid var(--border); }
+  .summary-table tbody td { padding: 4px 8px; color: var(--text); }
+  .summary-table tbody td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .row-group-header td { padding: 7px 8px 2px; font-size: 10px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; background: var(--bg-secondary); border-bottom: none !important; }
+  .row-subtotal td { font-weight: 600; background: var(--bg-secondary); border-top: 0.5px solid var(--border-md) !important; }
+  .row-isolated td { color: var(--text-secondary); font-style: italic; }
+  .summary-table tfoot tr { border-top: 1px solid var(--border-md); }
+  .summary-table tfoot td { padding: 6px 8px; font-weight: 600; color: var(--text); }
+  .summary-table tfoot td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .no-data { font-size: 13px; color: var(--text-tertiary); padding: 3rem 0; text-align: center; grid-column: 1/-1; }
+  .footer { text-align: center; font-size: 11px; color: var(--text-tertiary); margin-top: 2rem; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="dash-header">
+    <div>
+      <div class="dash-title">Fechamento Diário Expedição</div>
+      <div class="dash-sub" id="date-label">30 de abril de 2026</div>
+    </div>
+    <div class="controls">
+      <span class="ctrl-label">Data:</span>
+      <input type="date" id="date-filter" value="2026-04-30">
+      <button class="btn-refresh" id="btn-refresh"><span class="icon">↻</span> Atualizar</button>
+    </div>
+  </div>
+  <div class="grids" id="grids"></div>
+  <div class="footer">Fechamento Diário Expedição · Atualizado manualmente</div>
+</div>
+
+<script>
+const ALL_DATA = [
+  {
+    date: "2026-04-30",
+    supervisor: "LUCAS",
+    fullName: "Lucas — Marketplace",
+    badge: "badge-blue",
+    color: "#378ADD",
+    colLabel: "Marketplaces",
+    tableMode: "simple",
+    items: [
+      { label: "Shopee", val: 113 },
+      { label: "Amazon", val: 4 },
+      { label: "Meli Saint", val: 141 },
+      { label: "TikTok", val: 642 },
+      { label: "Dafiti", val: 1 },
+    ]
+  },
+  {
+    date: "2026-04-30",
+    supervisor: "VITORIA",
+    fullName: "Vitória — Comercial",
+    badge: "badge-teal",
+    color: "#1D9E75",
+    colLabel: "Comercial",
+    tableMode: "vitoria",
+    items: [
+      { label: "Atacado (qtd)", val: 12, isolated: true },
+      { label: "Atacado (itens)", val: 322 },
+      { label: "Extras", val: 132 },
+    ]
+  },
+  {
+    date: "2026-04-30",
+    supervisor: "RICARDO",
+    fullName: "Ricardo — Site",
+    badge: "badge-amber",
+    color: "#BA7517",
+    colLabel: "Transportadoras",
+    tableMode: "simple",
+    items: [
+      { label: "Correios", val: 49 },
+      { label: "Loggi", val: 219 },
+      { label: "Estoca", val: 888 },
+      { label: "Total Exp.", val: 34 },
+      { label: "J & T", val: 148 },
+    ]
+  },
+  {
+    date: "2026-04-30",
+    supervisor: "GABRIELE",
+    fullName: "Gabriele — Pós Vendas",
+    badge: "badge-pink",
+    color: "#D4537E",
+    colLabel: "Pedidos",
+    tableMode: "gabriele",
+    groups: [
+      { name: "Reenvios",      items: [{ label: "Reenvios Correios", val: 26 }] },
+      { name: "Personalizados",items: [{ label: "Personaliz. Loggi", val: 11 }, { label: "Personaliz. Estoca", val: 0 }, { label: "Personaliz. Total Exp.", val: 2 }] },
+      { name: "Lentes",        items: [{ label: "Lentes Loggi", val: 13 }, { label: "Lentes J&T", val: 10 }] },
+      { name: "Devoluções",    items: [{ label: "Devol. Correios", val: 49 }, { label: "Devol. Loggi", val: 9 }, { label: "Devol. Meli", val: 24 }] },
+    ]
+  }
+];
+
+const charts = {};
+const fmt = n => n.toLocaleString('pt-BR');
+function fmtDate(ds) {
+  const [y,m,d] = ds.split('-');
+  const mo = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  return `${parseInt(d)} de ${mo[parseInt(m)-1]} de ${y}`;
+}
+
+function buildTable(sup) {
+  if (sup.tableMode === 'simple') {
+    const active = sup.items.filter(i => i.val > 0);
+    const total = active.reduce((s,i)=>s+i.val,0);
+    return `<table class="summary-table">
+      <thead><tr><th>${sup.colLabel}</th><th>Qtd.</th></tr></thead>
+      <tbody>${active.map(i=>`<tr><td>${i.label}</td><td>${fmt(i.val)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td>Total</td><td>${fmt(total)}</td></tr></tfoot>
+    </table>`;
+  }
+  if (sup.tableMode === 'vitoria') {
+    const iso = sup.items.filter(i=>i.isolated&&i.val>0);
+    const sum = sup.items.filter(i=>!i.isolated&&i.val>0);
+    const total = sum.reduce((s,i)=>s+i.val,0);
+    const rows = [
+      ...iso.map(i=>`<tr class="row-isolated"><td>${i.label} <span style="font-size:10px;color:var(--text-tertiary)">(informativo)</span></td><td>${fmt(i.val)}</td></tr>`),
+      ...sum.map(i=>`<tr><td>${i.label}</td><td>${fmt(i.val)}</td></tr>`)
+    ].join('');
+    return `<table class="summary-table">
+      <thead><tr><th>${sup.colLabel}</th><th>Qtd.</th></tr></thead>
+      <tbody>${rows}</tbody>
+      <tfoot><tr><td>Total</td><td>${fmt(total)}</td></tr></tfoot>
+    </table>`;
+  }
+  if (sup.tableMode === 'gabriele') {
+    let rows = '', grand = 0;
+    sup.groups.forEach(grp => {
+      const active = grp.items.filter(i=>i.val>0);
+      if (!active.length) return;
+      const sub = active.reduce((s,i)=>s+i.val,0);
+      grand += sub;
+      rows += `<tr class="row-group-header"><td colspan="2">${grp.name}</td></tr>`;
+      rows += active.map(i=>`<tr><td style="padding-left:16px">${i.label}</td><td>${fmt(i.val)}</td></tr>`).join('');
+      rows += `<tr class="row-subtotal"><td>Total ${grp.name}</td><td>${fmt(sub)}</td></tr>`;
+    });
+    return `<table class="summary-table">
+      <thead><tr><th>${sup.colLabel}</th><th>Qtd.</th></tr></thead>
+      <tbody>${rows}</tbody>
+      <tfoot><tr><td>Total Geral</td><td>${fmt(grand)}</td></tr></tfoot>
+    </table>`;
+  }
+}
+
+function getChartItems(sup) {
+  if (sup.tableMode === 'gabriele') {
+    return sup.groups.flatMap(g=>g.items).filter(i=>i.val>0);
+  }
+  return sup.items.filter(i=>i.val>0);
+}
+
+function renderDash(dateVal) {
+  const filtered = ALL_DATA.filter(s=>s.date===dateVal);
+  const grids = document.getElementById('grids');
+  grids.innerHTML = '';
+  if (!filtered.length) {
+    grids.innerHTML = '<div class="no-data">Nenhum dado encontrado para esta data.</div>';
+    return;
+  }
+  filtered.forEach((sup, idx) => {
+    const ci = getChartItems(sup);
+    const h = Math.max(140, ci.length * 34);
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="card-header">
+        <span class="sup-badge ${sup.badge}">${sup.supervisor}</span>
+        <span class="card-name">${sup.fullName}</span>
+      </div>
+      <div class="chart-wrap" style="height:${h}px">
+        <canvas id="chart-${idx}" role="img" aria-label="Gráfico ${sup.fullName}.">${ci.map(i=>i.label+': '+fmt(i.val)).join(', ')}.</canvas>
+      </div>
+      ${buildTable(sup)}
+    `;
+    grids.appendChild(card);
+    setTimeout(() => {
+      const ctx = document.getElementById('chart-'+idx);
+      if (!ctx) return;
+      if (charts[idx]) charts[idx].destroy();
+      const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
+      const tickColor = isDark ? '#9b9b97' : '#888780';
+      const gridColor = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(136,135,128,0.12)';
+      charts[idx] = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ci.map(i=>i.label),
+          datasets: [{ label: sup.colLabel, data: ci.map(i=>i.val), backgroundColor: sup.color+'28', borderColor: sup.color, borderWidth: 1.5, borderRadius: 4 }]
+        },
+        options: {
+          indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false }, tooltip: { callbacks: { label: c=>fmt(c.raw) } } },
+          scales: {
+            x: { ticks: { font:{size:10}, color: tickColor, callback: v=>fmt(v) }, grid: { color: gridColor } },
+            y: { ticks: { font:{size:10}, color: tickColor, autoSkip: false }, grid: { display: false } }
+          },
+          animation: {
+            onComplete: function() {
+              const ch = this, c2 = ch.ctx;
+              c2.save(); c2.font='500 10px sans-serif'; c2.fillStyle=sup.color;
+              c2.textAlign='left'; c2.textBaseline='middle';
+              ch.data.datasets.forEach((ds,di) => {
+                ch.getDatasetMeta(di).data.forEach((bar,bi) => {
+                  if(ds.data[bi]>0){ const p=bar.getProps(['x','y'],true); c2.fillText(fmt(ds.data[bi]),p.x+4,p.y); }
+                });
+              });
+              c2.restore();
+            }
+          }
+        }
+      });
+    }, 50);
+  });
+}
+
+document.getElementById('date-label').textContent = fmtDate('2026-04-30');
+renderDash('2026-04-30');
+document.getElementById('date-filter').addEventListener('change', function() {
+  document.getElementById('date-label').textContent = fmtDate(this.value);
+  renderDash(this.value);
+});
+document.getElementById('btn-refresh').addEventListener('click', function() {
+  this.classList.add('spinning');
+  const d = document.getElementById('date-filter').value;
+  document.getElementById('date-label').textContent = fmtDate(d);
+  renderDash(d);
+  setTimeout(()=>this.classList.remove('spinning'), 600);
+});
+</script>
+</body>
+</html>
